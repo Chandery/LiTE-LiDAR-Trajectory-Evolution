@@ -1,0 +1,2 @@
+checkpoints/*.ckpt filter=lfs diff=lfs merge=lfs -text
+checkpoints/lite-ctm-base.ckpt filter=lfs diff=lfs merge=lfs -text

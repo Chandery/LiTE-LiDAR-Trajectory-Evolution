@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trajsculpt"
+version = "0.1.0"
+description = "Maintainable CTM trajectory distillation for LiDAR scene completion"
+readme = "README.md"
+requires-python = ">=3.8,<3.9"
+dependencies = [
+  "click==8.1.4",
+  "lightning==2.3.3",
+  "numpy",
+  "PyYAML==6.0.3",
+  "scipy==1.10.1",
+  "torch==2.4.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["trajsculpt*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
