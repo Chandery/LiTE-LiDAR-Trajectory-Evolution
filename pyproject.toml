@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "trajsculpt"
+name = "lite"
 version = "0.1.0"
 description = "Maintainable CTM trajectory distillation for LiDAR scene completion"
 readme = "README.md"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["trajsculpt*"]
+include = ["lite*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

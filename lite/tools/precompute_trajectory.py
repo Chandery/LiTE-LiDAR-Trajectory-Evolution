@@ -18,9 +18,9 @@ from diffusers import (
     HeunDiscreteScheduler,
 )
 
-from trajsculpt.config import load_config
-from trajsculpt.runtime.gpu import configure_visible_gpus
-from trajsculpt.compat import ensure_lidiff_on_path, ensure_lidpm_on_path
+from lite.config import load_config
+from lite.runtime.gpu import configure_visible_gpus
+from lite.compat import ensure_lidiff_on_path, ensure_lidpm_on_path
 ensure_lidiff_on_path()
 
 

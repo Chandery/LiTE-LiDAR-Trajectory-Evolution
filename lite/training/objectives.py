@@ -8,8 +8,8 @@ import torch
 import torch.nn.functional as F
 from scipy.spatial import cKDTree
 
-from trajsculpt.config import LossConfig
-from trajsculpt.training.detail_geometry import detail_geometry_losses, sparse_support_calibration_loss
+from lite.config import LossConfig
+from lite.training.detail_geometry import detail_geometry_losses, sparse_support_calibration_loss
 
 
 def nearest_target_tensor(query: torch.Tensor, target: torch.Tensor, workers: int = 1) -> torch.Tensor:

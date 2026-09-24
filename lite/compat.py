@@ -19,7 +19,7 @@ def ensure_lidiff_on_path() -> Path:
             if value not in sys.path:
                 sys.path.insert(0, value)
             return candidate.resolve()
-    raise RuntimeError("LiDiff was not found. Set LIDIFF_ROOT or keep LiDiff next to TrajSculpt.")
+    raise RuntimeError("LiDiff was not found. Set LIDIFF_ROOT or keep LiDiff next to LiTE.")
 
 
 def ensure_lidpm_on_path() -> Path:
@@ -34,4 +34,4 @@ def ensure_lidpm_on_path() -> Path:
             if value not in sys.path:
                 sys.path.insert(0, value)
             return candidate.resolve()
-    raise RuntimeError("LiDPM was not found. Set LIDPM_ROOT or keep LiDPM next to TrajSculpt.")
+    raise RuntimeError("LiDPM was not found. Set LIDPM_ROOT or keep LiDPM next to LiTE.")

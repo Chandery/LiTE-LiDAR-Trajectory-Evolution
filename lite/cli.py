@@ -4,7 +4,7 @@ from typing import Optional, Tuple
 
 import click
 
-from trajsculpt.config import load_config
+from lite.config import load_config
 
 
 CONTEXT = {"help_option_names": ["-h", "--help"]}
@@ -12,7 +12,7 @@ CONTEXT = {"help_option_names": ["-h", "--help"]}
 
 @click.group(context_settings=CONTEXT)
 def main() -> None:
-    """TrajSculpt: maintainable CTM trajectory distillation."""
+    """LiTE: maintainable CTM trajectory distillation."""
 
 
 @main.command()
@@ -40,7 +40,7 @@ def train(
     fast_dev_run: bool,
 ) -> None:
     """Train a CTM student."""
-    from trajsculpt.training.runner import run_training
+    from lite.training.runner import run_training
 
     if resume and initialize:
         raise click.UsageError("--resume and --initialize are mutually exclusive")
@@ -91,8 +91,8 @@ def evaluate(
     max_batches: Optional[int],
     steps: Optional[str],
 ) -> None:
-    """Evaluate a TrajSculpt checkpoint on cached trajectories."""
-    from trajsculpt.tools.evaluate import evaluate_checkpoint
+    """Evaluate a LiTE checkpoint on cached trajectories."""
+    from lite.tools.evaluate import evaluate_checkpoint
 
     config = load_config(config_path, list(overrides))
     parsed_steps = [int(value) for value in steps.split(",")] if steps else None
@@ -124,14 +124,14 @@ def check_config(config_path: str, overrides: Tuple[str, ...]) -> None:
     click.echo("valid: %s" % config.experiment)
 
 
-from trajsculpt.tools.precompute_trajectory import main as _prepare_trajectory
-from trajsculpt.tools.convert_trajectory_cache import main as _convert_trajectory
-from trajsculpt.tools.convert_base_cache import main as _convert_base
-from trajsculpt.tools.sanitize_trajectory import main as _sanitize
-from trajsculpt.tools.compute_drift_radius import main as _drift_radius
-from trajsculpt.tools.prepare_geometry_sidecars import main as _geometry_sidecars
-from trajsculpt.tools.check_data import main as _check_data
-from trajsculpt.tools.check_trajectory_quality import main as _check_quality
+from lite.tools.precompute_trajectory import main as _prepare_trajectory
+from lite.tools.convert_trajectory_cache import main as _convert_trajectory
+from lite.tools.convert_base_cache import main as _convert_base
+from lite.tools.sanitize_trajectory import main as _sanitize
+from lite.tools.compute_drift_radius import main as _drift_radius
+from lite.tools.prepare_geometry_sidecars import main as _geometry_sidecars
+from lite.tools.check_data import main as _check_data
+from lite.tools.check_trajectory_quality import main as _check_quality
 
 prepare.add_command(_prepare_trajectory, "trajectory")
 prepare.add_command(_convert_trajectory, "trajectory-sidecars")

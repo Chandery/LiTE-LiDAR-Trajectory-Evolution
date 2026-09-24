@@ -1,9 +1,9 @@
-"""Run TrajSculpt directly, using the selected YAML as the runtime source."""
+"""Run LiTE directly, using the selected YAML as the runtime source."""
 
 import os
 import sys
 
-from trajsculpt.config import load_config
+from lite.config import load_config
 
 
 def configure_dependency_paths() -> None:
@@ -30,6 +30,6 @@ def configure_dependency_paths() -> None:
 
 if __name__ == "__main__":
     configure_dependency_paths()
-    from trajsculpt.cli import main
+    from lite.cli import main
 
     main()

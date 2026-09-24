@@ -495,7 +495,7 @@ class EvalConfig:
 
 @dataclass
 class ProjectConfig:
-    experiment: str = "trajsculpt_ctm"
+    experiment: str = "lite_ctm"
     paths: PathsConfig = field(default_factory=PathsConfig)
     teacher: TeacherConfig = field(default_factory=TeacherConfig)
     data: DataConfig = field(default_factory=DataConfig)
@@ -846,7 +846,7 @@ def config_from_dict(raw: Dict[str, Any], overrides: Optional[List[str]] = None)
     unknown = set(raw) - allowed
     if unknown:
         raise ValueError("Unknown top-level config keys: %s" % ", ".join(sorted(unknown)))
-    kwargs: Dict[str, Any] = {"experiment": str(raw.get("experiment", "trajsculpt_ctm"))}
+    kwargs: Dict[str, Any] = {"experiment": str(raw.get("experiment", "lite_ctm"))}
     for name, group_type in GROUP_TYPES.items():
         kwargs[name] = _build_group(group_type, raw.get(name), name)
     return ProjectConfig(**kwargs)

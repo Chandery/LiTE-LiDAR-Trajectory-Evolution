@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 import numpy as np
 
-from trajsculpt.data.trajectories import (
+from lite.data.trajectories import (
     format_sanitize_radius,
     load_trajectory_manifest,
     sanitized_sidecar_suffix,

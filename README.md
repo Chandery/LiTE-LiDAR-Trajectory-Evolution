@@ -17,7 +17,7 @@ LiDiff teacher and a 5.9x speedup over 8-step ScoreLiDAR.
 
 ## Repository contents
 
-- `trajsculpt/`: LiTE model, training, data, and evaluation implementation.
+- `lite/`: LiTE model, training, data, and evaluation implementation.
 - `configs/ctm_exact_recurrent_control_t3.yaml`: the paper training
   configuration.
 - `run.py`: command-line entry point for training and evaluation.
@@ -55,7 +55,7 @@ same file must also be prepared from the LiDiff teacher pipeline.
 ```bash
 cd LiTE
 ./init.sh quick
-python run.py check config \\
+python run.py check config \
   --config configs/ctm_exact_recurrent_control_t3.yaml
 ```
 
@@ -83,10 +83,10 @@ Place the released checkpoint at
 transitions with:
 
 ```bash
-python run.py eval \\
-  --config configs/ctm_exact_recurrent_control_t3.yaml \\
-  --checkpoint checkpoints/lite-ctm-base.ckpt \\
-  --split validation \\
+python run.py eval \
+  --config configs/ctm_exact_recurrent_control_t3.yaml \
+  --checkpoint checkpoints/lite-ctm-base.ckpt \
+  --split validation \
   --steps 1,2,4
 ```
 

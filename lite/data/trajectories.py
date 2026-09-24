@@ -9,11 +9,11 @@ import torch
 from lightning.pytorch import LightningDataModule
 from torch.utils.data import DataLoader, Dataset
 
-from trajsculpt.data.common import limit_dataset_sequences, normalize_split_limits
-from trajsculpt.data.common import DistributedEvalSampler, frame_key_from_path, make_dataloader_kwargs
-from trajsculpt.data.samplers import build_ctm_triplet_sampler, rollout_state_schedule
-from trajsculpt.data.geometry import geometry_sidecar_path, load_geometry_sidecar
-from trajsculpt.compat import ensure_lidiff_on_path
+from lite.data.common import limit_dataset_sequences, normalize_split_limits
+from lite.data.common import DistributedEvalSampler, frame_key_from_path, make_dataloader_kwargs
+from lite.data.samplers import build_ctm_triplet_sampler, rollout_state_schedule
+from lite.data.geometry import geometry_sidecar_path, load_geometry_sidecar
+from lite.compat import ensure_lidiff_on_path
 
 ensure_lidiff_on_path()
 
@@ -124,7 +124,7 @@ def load_ctm_states_and_timesteps(
     if sanitize_radius is not None and require_sanitized:
         raise FileNotFoundError(
             f"Missing sanitized CTM states sidecar: {states_path}. "
-            "Run trajsculpt prepare sanitize before training."
+            "Run lite prepare sanitize before training."
         )
 
     data = np.load(trajectory_path)
@@ -148,7 +148,7 @@ def load_ctm_final_raw(
     if sanitize_radius is not None and require_sanitized:
         raise FileNotFoundError(
             f"Missing sanitized CTM final_raw sidecar: {final_raw_path}. "
-            "Run trajsculpt prepare sanitize before training."
+            "Run lite prepare sanitize before training."
         )
     with np.load(trajectory_path) as data:
         return np.asarray(data["final_raw"], dtype=np.float32)
@@ -309,7 +309,7 @@ class CTMTrajectoryDataset(Dataset):
                 geometry = load_geometry_sidecar(geometry_path, source_points=item[0])
             elif self.geometry_sidecar_required:
                 raise FileNotFoundError(
-                    "Missing required geometry sidecar: %s. Run trajsculpt prepare geometry-sidecars."
+                    "Missing required geometry sidecar: %s. Run lite prepare geometry-sidecars."
                     % geometry_path
                 )
         micro_teacher_states = np.stack(

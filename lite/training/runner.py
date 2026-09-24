@@ -10,11 +10,11 @@ from typing import List, Optional
 import numpy as np
 import torch
 
-from trajsculpt.config import ProjectConfig, create_run_dir, write_run_manifest
-from trajsculpt.runtime.gpu import configure_visible_gpus
+from lite.config import ProjectConfig, create_run_dir, write_run_manifest
+from lite.runtime.gpu import configure_visible_gpus
 
 
-_SHARED_RUN_DIR_ENV = "TRAJSCULPT_INTERNAL_RUN_DIR"
+_SHARED_RUN_DIR_ENV = "LITE_INTERNAL_RUN_DIR"
 
 
 def distributed_rank() -> int:
@@ -31,10 +31,10 @@ def prepare_shared_run_dir(
     inherited = os.environ.get(_SHARED_RUN_DIR_ENV)
     if rank != 0:
         if not inherited:
-            raise RuntimeError("DDP worker did not inherit the shared TrajSculpt run directory")
+            raise RuntimeError("DDP worker did not inherit the shared LiTE run directory")
         run_dir = Path(inherited)
         if not (run_dir / "resolved_config.yaml").is_file():
-            raise RuntimeError("Shared TrajSculpt run directory is not initialized: %s" % run_dir)
+            raise RuntimeError("Shared LiTE run directory is not initialized: %s" % run_dir)
         return run_dir
 
     run_dir = create_run_dir(config)
@@ -116,8 +116,8 @@ def run_training(
     from lightning.pytorch.loggers import TensorBoardLogger
     import MinkowskiEngine as ME
 
-    from trajsculpt.data.trajectories import CTMTrajectoryDataModule
-    from trajsculpt.training.module import CTMDistillationModule
+    from lite.data.trajectories import CTMTrajectoryDataModule
+    from lite.training.module import CTMDistillationModule
 
     seed_everything(config.trainer.seed, workers=False)
     set_deterministic(config.trainer.seed)

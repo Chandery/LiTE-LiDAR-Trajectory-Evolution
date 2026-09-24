@@ -9,8 +9,8 @@ import click
 import numpy as np
 from scipy.spatial import cKDTree
 
-from trajsculpt.data.geometry import GEOMETRY_SCHEMA_VERSION, cloud_signature, geometry_sidecar_path
-from trajsculpt.tools.precompute_trajectory import parse_sequences
+from lite.data.geometry import GEOMETRY_SCHEMA_VERSION, cloud_signature, geometry_sidecar_path
+from lite.tools.precompute_trajectory import parse_sequences
 
 
 KEYPOINT_COUNT = 512

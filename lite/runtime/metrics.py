@@ -314,7 +314,7 @@ def cloud_metrics(
 ) -> Dict[str, float]:
     result = {"chamfer": chamfer_distance(prediction, reference, max_range, workers)}
     if include_jsd:
-        from trajsculpt.compat import ensure_lidiff_on_path
+        from lite.compat import ensure_lidiff_on_path
 
         ensure_lidiff_on_path()
         import open3d as o3d

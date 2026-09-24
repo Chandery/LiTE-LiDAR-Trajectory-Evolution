@@ -7,10 +7,10 @@ from pathlib import Path
 import click
 import numpy as np
 
-from trajsculpt.config import load_config
-from trajsculpt.data.trajectories import base_cache_path
-from trajsculpt.tools.precompute_trajectory import parse_sequences
-from trajsculpt.compat import ensure_lidiff_on_path
+from lite.config import load_config
+from lite.data.trajectories import base_cache_path
+from lite.tools.precompute_trajectory import parse_sequences
+from lite.compat import ensure_lidiff_on_path
 
 ensure_lidiff_on_path()
 

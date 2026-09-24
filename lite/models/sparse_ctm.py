@@ -7,7 +7,7 @@ import MinkowskiEngine as ME
 import numpy as np
 from pykeops.torch import LazyTensor
 
-from trajsculpt.models.exact_path import EndpointFineMatcher, ExactStepMatcher, FixedRayRouter
+from lite.models.exact_path import EndpointFineMatcher, ExactStepMatcher, FixedRayRouter
 
 __all__ = [
     'MinkUNetDiffCTM', 'MinkUNetDiffCTMAttn', 'MinkUNetDiffCTMExact',

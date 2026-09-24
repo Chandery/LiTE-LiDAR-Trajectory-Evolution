@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 import numpy as np
 
-from trajsculpt.data.trajectories import load_trajectory_manifest, sidecar_path
+from lite.data.trajectories import load_trajectory_manifest, sidecar_path
 
 
 def write_sidecar_array(path: Path, array: np.ndarray, overwrite: bool) -> bool:

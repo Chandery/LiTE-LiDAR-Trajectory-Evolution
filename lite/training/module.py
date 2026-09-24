@@ -17,22 +17,22 @@ from pykeops.torch import LazyTensor
 from lightning.pytorch import LightningModule
 from torch.optim.lr_scheduler import LambdaLR
 
-from trajsculpt.compat import ensure_lidiff_on_path
-from trajsculpt.config import ProjectConfig
-from trajsculpt.data.trajectories import (
+from lite.compat import ensure_lidiff_on_path
+from lite.config import ProjectConfig
+from lite.data.trajectories import (
     load_ctm_final_raw,
     load_ctm_states_and_timesteps,
     resolve_sanitize_radius,
 )
-from trajsculpt.data.samplers import rollout_state_schedule
-from trajsculpt.models.ctm import CTMOutput, LiDiffNoiseSchedule
-from trajsculpt.models.sparse_ctm import (
+from lite.data.samplers import rollout_state_schedule
+from lite.models.ctm import CTMOutput, LiDiffNoiseSchedule
+from lite.models.sparse_ctm import (
     MinkGlobalEncMultiScale,
     MinkUNetDiffCTM,
     MinkUNetDiffCTMAttn,
     MinkUNetDiffCTMExact,
 )
-from trajsculpt.runtime.metrics import (
+from lite.runtime.metrics import (
     DEFAULT_IOU_VOXEL_SIZES,
     chamfer_distance,
     directional_distance_statistics,
@@ -41,9 +41,9 @@ from trajsculpt.runtime.metrics import (
     voxel_occupancy_stats,
     voxel_size_label,
 )
-from trajsculpt.runtime.rollout import rollout, timestep_for_state, trajectory_schedule
-from trajsculpt.runtime.sparse import SparseRuntime
-from trajsculpt.training.objectives import (
+from lite.runtime.rollout import rollout, timestep_for_state, trajectory_schedule
+from lite.runtime.sparse import SparseRuntime
+from lite.training.objectives import (
     CTMObjective,
     DirectPathBreakdown,
     GTRefinementBreakdown,
@@ -54,7 +54,7 @@ from trajsculpt.training.objectives import (
     direct_path_loss,
     teacher_fidelity_loss,
 )
-from trajsculpt.training.detail_geometry import sparse_support_calibration_loss
+from lite.training.detail_geometry import sparse_support_calibration_loss
 
 ensure_lidiff_on_path()
 
@@ -895,7 +895,7 @@ class CTMDistillationModule(LightningModule):
             self.config.sampler.teacher_steps - batch["state_s_idx"].to(self.device).long()
         ).clamp(min=0, max=self.config.sampler.teacher_steps)
 
-        memory_debug = os.environ.get("TRAJSCULPT_MEMORY_DEBUG") == "1"
+        memory_debug = os.environ.get("LITE_MEMORY_DEBUG") == "1"
         if memory_debug:
             torch.cuda.reset_peak_memory_stats(self.device)
             _, direct_lengths = self.exact_micro_schedule(batch, t_index, s_index)

@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 import numpy as np
 
-from trajsculpt.data.trajectories import load_ctm_states_and_timesteps, load_trajectory_manifest
+from lite.data.trajectories import load_ctm_states_and_timesteps, load_trajectory_manifest
 
 
 def parse_gaps(value: str) -> list[int]:

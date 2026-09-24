@@ -10,15 +10,15 @@ from typing import List, Optional
 import numpy as np
 import torch
 
-from trajsculpt.config import ProjectConfig, write_run_manifest
-from trajsculpt.data.trajectories import (
+from lite.config import ProjectConfig, write_run_manifest
+from lite.data.trajectories import (
     CTMTrajectoryDataModule,
     load_ctm_final_raw,
     load_ctm_states_and_timesteps,
     resolve_sanitize_radius,
 )
-from trajsculpt.runtime.gpu import configure_visible_gpus
-from trajsculpt.runtime.metrics import (
+from lite.runtime.gpu import configure_visible_gpus
+from lite.runtime.metrics import (
     DEFAULT_IOU_VOXEL_SIZES,
     chamfer_distance,
     cloud_metrics,
@@ -28,7 +28,7 @@ from trajsculpt.runtime.metrics import (
     voxel_occupancy_stats,
     voxel_size_label,
 )
-from trajsculpt.runtime.rollout import rollout, trajectory_schedule
+from lite.runtime.rollout import rollout, trajectory_schedule
 
 
 def save_bev_geometry_overlay(
@@ -95,7 +95,7 @@ def evaluate_checkpoint(
     configure_visible_gpus(config.trainer.gpus)
     os.environ["LIDIFF_ROOT"] = config.paths.lidiff_root
     os.environ["LIDPM_ROOT"] = config.paths.lidpm_root
-    from trajsculpt.training.module import CTMDistillationModule
+    from lite.training.module import CTMDistillationModule
 
     if not torch.cuda.is_available():
         raise RuntimeError("CTM evaluation requires a visible CUDA device")

@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 import numpy as np
 
-from trajsculpt.data.trajectories import load_trajectory_manifest
+from lite.data.trajectories import load_trajectory_manifest
 
 
 OFFICIAL_TIMESTEPS = np.asarray(

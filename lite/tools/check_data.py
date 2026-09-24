@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from trajsculpt.config import load_config
+from lite.config import load_config
 
 
 @click.command()

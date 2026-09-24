@@ -4,7 +4,7 @@ set -euo pipefail
 MODE="${1:-quick}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON_BIN="${PYTHON_BIN:-python}"
-TASK_CACHE_ROOT="${TRAJSCULPT_VERIFY_CACHE:-/tmp/trajsculpt-verify}"
+TASK_CACHE_ROOT="${LITE_VERIFY_CACHE:-/tmp/lite-verify}"
 
 cd "$ROOT_DIR"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-16}"
@@ -21,7 +21,7 @@ syntax_check() {
 import ast
 from pathlib import Path
 
-for root in (Path("trajsculpt"), Path("tests"), Path("scripts")):
+for root in (Path("lite"), Path("tests"), Path("scripts")):
     for path in sorted(root.rglob("*.py")):
         ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 print("Python syntax check passed")
@@ -38,18 +38,18 @@ full_import_check() {
 import importlib
 
 modules = [
-    "trajsculpt.config",
-    "trajsculpt.data.samplers",
-    "trajsculpt.data.trajectories",
-    "trajsculpt.models.sparse_ctm",
-    "trajsculpt.training.objectives",
-    "trajsculpt.training.module",
-    "trajsculpt.training.runner",
-    "trajsculpt.runtime.metrics",
-    "trajsculpt.runtime.rollout",
-    "trajsculpt.tools.precompute_trajectory",
-    "trajsculpt.tools.evaluate",
-    "trajsculpt.cli",
+    "lite.config",
+    "lite.data.samplers",
+    "lite.data.trajectories",
+    "lite.models.sparse_ctm",
+    "lite.training.objectives",
+    "lite.training.module",
+    "lite.training.runner",
+    "lite.runtime.metrics",
+    "lite.runtime.rollout",
+    "lite.tools.precompute_trajectory",
+    "lite.tools.evaluate",
+    "lite.cli",
 ]
 for name in modules:
     importlib.import_module(name)
@@ -60,8 +60,8 @@ PY
 data_check() {
   "$PYTHON_BIN" run.py check data --config configs/smoke.yaml
   "$PYTHON_BIN" - <<'PY'
-from trajsculpt.config import load_config
-from trajsculpt.data.trajectories import load_trajectory_manifest
+from lite.config import load_config
+from lite.data.trajectories import load_trajectory_manifest
 
 config = load_config("configs/smoke.yaml")
 records = load_trajectory_manifest(config.path(config.data.trajectory_dir, under_artifacts=True))
