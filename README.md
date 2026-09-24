@@ -29,12 +29,50 @@ LiDiff teacher and a 5.9x speedup over 8-step ScoreLiDAR.
 The LiDiff teacher checkout, SemanticKITTI, teacher trajectories, and cache
 artifacts are external dependencies and are intentionally not included.
 
+## SemanticKITTI data
+
+LiTE follows the SemanticKITTI scene-completion layout used by the official
+[LiDiff repository](https://github.com/PRBonn/LiDiff). Download the Velodyne
+scans, calibration and pose files from the
+[SemanticKITTI dataset page](https://www.semantic-kitti.org/dataset.html),
+then place them under `dataset/sequences/`:
+
+```text
+SemanticKITTI/
+└── dataset/
+    └── sequences/
+        ├── 00/
+        │   ├── velodyne/*.bin
+        │   └── labels/*.label
+        ├── ...
+        ├── 08/                 # validation sequence
+        └── 11/ ... 21/         # test sequences
+```
+
+Sequences 00--10 provide dense training annotations, sequence 08 is used for
+validation in the paper, and sequences 11--21 form the held-out test split.
+The `.label` files store one 32-bit value per point; the lower 16 bits encode
+the semantic label and the upper 16 bits encode the temporally consistent
+instance id. For scene completion, the voxel archives and the generated
+sequence maps are also required. Follow the LiDiff preprocessing procedure to
+generate the complete-scene maps from the scans and poses before preparing
+LiTE's trajectory and cache artifacts.
+
+The SemanticKITTI download is version 1.1 for scene completion. Please follow
+the dataset license and cite SemanticKITTI when using the data.
+
 ## Requirements
 
 The reference environment uses Python 3.8, PyTorch 2.4.1 with CUDA 12.4,
 Lightning 2.3.3, and MinkowskiEngine. The LiDiff teacher and its dependencies
 must be available beside this repository or at the paths specified in the
 configuration.
+
+LiTE uses the LiDiff refinement network during data preparation and evaluation.
+The pretrained refinement weights are available from the LiDiff release:
+[refine\_net.ckpt](https://www.ipb.uni-bonn.de/html/projects/lidiff/refine_net.ckpt).
+Save the file at the location expected by the LiDiff configuration before
+preparing the LiTE artifacts.
 
 The release expects the following sibling layout by default:
 
