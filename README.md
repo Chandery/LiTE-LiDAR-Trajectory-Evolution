@@ -96,13 +96,9 @@ separate directory for predictions and metrics.
 ## Checkpoint download
 
 The checkpoint is intentionally excluded from ordinary Git pushes because it
-is approximately 516 MB. Upload `checkpoints/lite-ctm-base.ckpt` to the
-project's anonymous file host or Google Drive and replace this sentence with
-the public download link before submitting the paper. The expected SHA256 is:
-
-```text
-f7e8badfff6ae79bfb7c19ae3f059c4b5412e846486f8ac9b96d7b973c6ac761
-```
+is approximately 516 MB. Download the released checkpoint from
+[Google Drive](https://drive.google.com/file/d/1uIXsFDzWu2230HaNiRs5fkLZT2zO0sxN/view?usp=sharing)
+and place it at `checkpoints/lite-ctm-base.ckpt`.
 
 ## License
 
