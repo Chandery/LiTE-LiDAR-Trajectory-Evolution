@@ -1,24 +1,25 @@
 # =============================================================================
-# LiTE 主实验配置
+# LiTE stage 1: teacher distillation
 # =============================================================================
-# 文件命名：
-#   ctm_<网络>_<训练采样器>_<主监督>_dsm<权重>_reentry<权重>.yaml
+# Stage 1 of LiTE training: 20 epochs from random initialization, distilling
+# the LiDiff 50-step teacher on SemanticKITTI with an exact recurrent
+# transition model and a triplet-consistency objective.
 #
-# 当前实验：
-#   exact recurrent matching + original CTM/DSM/re-entry/GT flow
+# Before running, edit the entries under `paths:` below so that they point to
+# your local LiDiff checkout and SemanticKITTI dataset.
 #
-# 使用方法：
-#   python run.py train --config configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml
+# Usage:
+#   python run.py train --config configs/lite_stage1.yaml
 #
-# 新实验请复制并重命名本文件，同时修改下面的 experiment。
-experiment: lite_main
+# To start a new experiment, copy this file and change `experiment` below.
+experiment: lite_stage1
 
 
 # =============================================================================
-# 1. 路径
+# 1. Paths
 # =============================================================================
-# 相对路径均以 LiTE 仓库根目录为基准。
-# 当前先使用本机绝对路径；发布或换机器时只需要修改这里。
+# Relative paths are resolved against the LiTE repository root.
+# When moving to a new machine, only this section needs to be edited.
 paths:
   artifacts: artifacts
   runs: runs
@@ -30,11 +31,11 @@ paths:
 
 
 # =============================================================================
-# 2. 数据
+# 2. Data
 # =============================================================================
 data:
   # ---------------------------------------------------------------------------
-  # 2.1 点云基本参数：所有训练都启用
+  # 2.1 Point cloud parameters (always used)
   # ---------------------------------------------------------------------------
   resolution: 0.05
   num_points: 180000
@@ -43,7 +44,7 @@ data:
   std_axis_norm: false
 
   # ---------------------------------------------------------------------------
-  # 2.2 数据划分与每个 sequence 的最大帧数：所有训练都启用
+  # 2.2 Data splits and max frames per sequence (always used)
   # ---------------------------------------------------------------------------
   train_sequences: ["00", "01", "02", "03", "04", "05", "06", "07", "09", "10"]
   validation_sequences: ["08"]
@@ -53,20 +54,20 @@ data:
   test_frames_per_sequence: 1
 
   # ---------------------------------------------------------------------------
-  # 2.3 Teacher trajectory 与 base cache：所有 CTM 训练都启用
+  # 2.3 Teacher trajectories and base cache (used by all CTM training)
   # ---------------------------------------------------------------------------
   trajectory_dir: teacher_trajectories/deterministic_T3_full
   trajectory_quality_report: teacher_trajectories/deterministic_T3_full/trajectory_sanitize_r80.json
-  base_cache_dir: base_cache/semantic_kitti_180k_r50  # null 表示不使用 base cache
+  base_cache_dir: base_cache/semantic_kitti_180k_r50  # null disables the base cache
   geometry_sidecar_dir: geometry_sidecars/semantic_kitti_180k_r50_v1
   geometry_sidecar_required: false
   use_state_mmap: true
 
   # ---------------------------------------------------------------------------
-  # 2.4 Trajectory 清洗
-  # state_sanitize_mode 可选: particle_resample / null
-  # 只有选择 particle_resample 时，radius 和 min_valid_particles 才启用。
-  # required=true 时缺少清洗后的 sidecar 会直接报错。
+  # 2.4 Trajectory sanitization
+  # state_sanitize_mode: particle_resample / null
+  # radius and min_valid_particles only apply when particle_resample is selected.
+  # With required=true, a missing sanitized sidecar raises an error.
   # ---------------------------------------------------------------------------
   state_sanitize_mode: particle_resample
   state_sanitize_radius: 80.0
@@ -75,21 +76,20 @@ data:
 
 
 # =============================================================================
-# 3. 模型
+# 3. Model
 # =============================================================================
 model:
-  # 网络可选: radius_attn / concat_ts
-  # MATCHER-ONLY: this is the intended experimental change.
+  # Network variant: exact_path_recurrent (used by LiTE) / radius_attn / concat_ts
   variant: exact_path_recurrent
 
   # ---------------------------------------------------------------------------
-  # 3.1 公共网络参数：两种 variant 都启用
+  # 3.1 Shared network parameters (used by all variants)
   # ---------------------------------------------------------------------------
   out_dim: 96
-  # CONTROLLED-ACTIVE: preserve the original CTM sigma parameterization.
+  # Keep the original CTM sigma parameterization.
   transition_parameterization: sigma_ctm
 
-  # MATCHER-ONLY: current exact recurrent implementation.
+  # Exact recurrent matcher parameters.
   exact_candidate_k: 8
   exact_fine_k: 4
   exact_hidden_dim: 128
@@ -107,9 +107,9 @@ model:
   exact_use_static_nn: false
 
   # ---------------------------------------------------------------------------
-  # 3.2 Radius-attention 专属参数
-  # 仅当 variant=radius_attn 时启用；variant=concat_ts 时全部忽略。
-  # attention_layers 可选层: x3 / x4，可同时选择 ["x3", "x4"]。
+  # 3.2 Radius-attention parameters
+  # Only used when variant=radius_attn; ignored for all other variants.
+  # attention_layers: x3 / x4, or both ["x3", "x4"].
   # ---------------------------------------------------------------------------
   attention_layers: ["x4"]
   attention_heads: 4
@@ -118,24 +118,27 @@ model:
   attention_max_k: 64
   attention_use_local_closest: true
   drift_radius_path: teacher_trajectories/deterministic_T3_full/drift_radius_p95_margin05.json
-  drift_radius_margin: 0.5  # drift_radius_path 不存在/无对应值时使用
+  drift_radius_margin: 0.5  # used when drift_radius_path is missing or has no matching entry
 
   # ---------------------------------------------------------------------------
   # 3.3 EMA target model
-  # target_model=false: 不创建 target model，target_ema_rate 不启用。
-  # target_model=true: 创建冻结 target model，并按 target_ema_rate 更新。
+  # target_model=false: no target model is created; target_ema_rate is unused.
+  # target_model=true:  a frozen target model is created and updated with
+  #                     target_ema_rate.
   #
-  # EMA 在每个 optimizer step 后更新，不是每个 epoch 更新：
-  #   target = rate * target + (1-rate) * student
+  # The EMA is updated after every optimizer step (not every epoch):
+  #   target = rate * target + (1 - rate) * student
   #
-  # rate 越小，target 跟随越快；rate 越大，target 越平稳但越慢。
-  # 以当前四卡、global batch=8、约 125 step/epoch 的主配置估算：
-  #   0.999: 半衰期约 693 step / 5.54 epoch（非常慢）
-  #   0.997: 半衰期约 231 step / 1.85 epoch（较平稳）
-  #   0.995: 半衰期约 138 step / 1.10 epoch（中等）
-  #   0.990: 半衰期约  69 step / 0.55 epoch（当前）
+  # A smaller rate makes the target follow the student faster; a larger rate
+  # makes it smoother but slower. With 4 GPUs, global batch 8 and about
+  # 125 steps/epoch, the half-life is roughly:
+  #   0.999: ~693 steps / 5.54 epochs (very slow)
+  #   0.997: ~231 steps / 1.85 epochs (smooth)
+  #   0.995: ~138 steps / 1.10 epochs (medium)
+  #   0.990:  ~69 steps / 0.55 epochs (this config)
   #
-  # 调快 EMA 应减小 target_ema_rate；不要通过增大学习率实现。
+  # To speed up the EMA, decrease target_ema_rate instead of raising the
+  # learning rate.
   # ---------------------------------------------------------------------------
   target_model: true
   target_ema_rate: 0.990
@@ -145,16 +148,17 @@ model:
 # 4. Triplet sampler
 # =============================================================================
 sampler:
-  # 训练/验证 sampler 均可选:
+  # Available samplers for training and validation:
   #   ctm_random / interval_curriculum / rollout_anchor / fixed /
   #   validation_interval
   train: rollout_anchor
   validation: validation_interval
 
   # ---------------------------------------------------------------------------
-  # 4.1 公共时间参数：所有 sampler 与 rollout 都启用
-  # teacher_steps 必须等于 trajectory 中的 teacher 状态间隔数。
-  # train_timesteps 是 LiDiff diffusion timestep 数，也用于 DSM。
+  # 4.1 Shared timing parameters (used by all samplers and rollouts)
+  # teacher_steps must equal the number of teacher state intervals in the
+  # trajectory. train_timesteps is the number of LiDiff diffusion timesteps
+  # (also used by DSM).
   # ---------------------------------------------------------------------------
   teacher_steps: 50
   train_timesteps: 1000
@@ -164,28 +168,29 @@ sampler:
   diffusion_timesteps: 1000
 
   # ---------------------------------------------------------------------------
-  # 4.2 CTM random 专属参数
-  # 仅当 train 或 validation=ctm_random 时启用。
-  # random_dt_strategy 可选:
-  #   weighted: 按 dt^power 加权
-  #   uniform:  均匀采样
-  #   fixed:    始终使用 random_dt_max
-  # random_s_strategy 可选:
-  #   uniform:  在 [t+dt, T] 均匀采样 s
-  #   smallest: 固定使用最终 teacher state
+  # 4.2 CTM random sampler parameters
+  # Only used when train or validation is ctm_random.
+  # random_dt_strategy:
+  #   weighted: weight dt by dt^power
+  #   uniform:  sample uniformly
+  #   fixed:    always use random_dt_max
+  # random_s_strategy:
+  #   uniform:  sample s uniformly in [t+dt, T]
+  #   smallest: always use the final teacher state
   # ---------------------------------------------------------------------------
   random_dt_max: 50
   random_dt_strategy: weighted
-  random_dt_weight_power: 1.0  # 仅 random_dt_strategy=weighted 时启用
+  random_dt_weight_power: 1.0  # only used when random_dt_strategy=weighted
   random_s_strategy: uniform
 
   # ---------------------------------------------------------------------------
-  # 4.3 Interval curriculum 专属参数
-  # 仅当 train 或 validation=interval_curriculum 时启用。
-  # curriculum_tau_mode 可选:
-  #   epoch:  按训练 epoch 推进
-  #   sample: 按已采样 triplet 数推进
-  # total_epochs/total_samples=null 时根据 trainer 和数据量自动计算。
+  # 4.3 Interval curriculum sampler parameters
+  # Only used when train or validation is interval_curriculum.
+  # curriculum_tau_mode:
+  #   epoch:  advance with the training epoch
+  #   sample: advance with the number of sampled triplets
+  # If total_epochs/total_samples are null, they are derived from the trainer
+  # settings and dataset size.
   # ---------------------------------------------------------------------------
   curriculum_tau_mode: epoch
   curriculum_total_epochs:
@@ -197,71 +202,74 @@ sampler:
   curriculum_eta0: 2.0
 
   # ---------------------------------------------------------------------------
-  # 4.4 Rollout anchor 专属参数
-  # 仅当 train 或 validation=rollout_anchor 时启用。
-  # anchor 使用的 rollout 步数来自 eval.compare_steps。
+  # 4.4 Rollout anchor sampler parameters
+  # Only used when train or validation is rollout_anchor.
+  # The number of rollout steps used by the anchor comes from eval.compare_steps.
   # ---------------------------------------------------------------------------
   rollout_anchor_probability: 0.8
   teacher_dt_max: 13
   teacher_dt_weight_power: 1.0
 
   # ---------------------------------------------------------------------------
-  # 4.5 Validation interval 专属参数
-  # 仅当 train 或 validation=validation_interval 时启用。
-  # validation_tdt_mode 可选:
-  #   end:  t+dt=s
-  #   mid:  t+dt 取区间中点
-  #   next: t+dt=t+1
+  # 4.5 Validation interval sampler parameters
+  # Only used when train or validation is validation_interval.
+  # validation_tdt_mode:
+  #   end:  t+dt = s
+  #   mid:  t+dt is the midpoint of the interval
+  #   next: t+dt = t+1
   # ---------------------------------------------------------------------------
   validation_gaps: [1, 5, 13, 25, 50]
   validation_tdt_mode: mid
 
   # ---------------------------------------------------------------------------
-  # 4.6 Fixed sampler 专属参数
-  # 仅当 train 或 validation=fixed 时启用，格式为 [t, t+dt, s]。
-  # 其他 sampler 必须保持 null，防止验证集被固定 triplet 覆盖。
-  # 示例: fixed_triplet: [0, 1, 50]
+  # 4.6 Fixed sampler parameters
+  # Only used when train or validation is fixed; format is [t, t+dt, s].
+  # Keep null for other samplers so the validation set is not overridden by a
+  # fixed triplet.
+  # Example: fixed_triplet: [0, 1, 50]
   # ---------------------------------------------------------------------------
   fixed_triplet:
 
   # ---------------------------------------------------------------------------
-  # 4.7 验证数据重复策略：只作用于 validation，与 sampler 类型无关
+  # 4.7 Validation repetition (validation only, independent of sampler type)
   # ---------------------------------------------------------------------------
   validation_repeat_first_frame: false
-  validation_repeat_count: 10  # 仅 repeat_first_frame=true 时启用
+  validation_repeat_count: 10  # only used when repeat_first_frame=true
 
 
 # =============================================================================
 # 5. Loss / supervision
 # =============================================================================
 loss:
-  # CONTROLLED-ACTIVE: CTM triplet consistency without the differentiable
-  # recurrent s->0 outer composition.  Keeps (t,t+dt,s), EMA target,
-  # cached-teacher fidelity, micro-path supervision, and GT refinement.
+  # CTM triplet consistency without the differentiable recurrent s->0 outer
+  # composition. Uses (t, t+dt, s) triplets, the EMA target, cached-teacher
+  # fidelity, micro-path supervision, and GT refinement.
   training_objective: triplet_consistency
-  # 主监督可选:
-  #   aligned_delta: 点索引对齐的 delta Smooth-L1
-  #   nn_cloud:      prediction -> target 的最近邻 cloud loss
+  # Main supervision (target_mode):
+  #   aligned_delta: Smooth-L1 on index-aligned deltas
+  #   nn_cloud:      nearest-neighbor cloud loss, prediction -> target
   #   hybrid_cloud:  aligned + prediction->teacher + teacher->prediction
   target_mode: hybrid_cloud
 
   # ---------------------------------------------------------------------------
-  # 5.1 Hybrid cloud 专属参数
-  # 仅当 target_mode=hybrid_cloud 时启用。
+  # 5.1 Hybrid cloud parameters
+  # Only used when target_mode=hybrid_cloud.
   # ---------------------------------------------------------------------------
   align_weight: 1.0
   pred_to_teacher_weight: 0.25
   teacher_to_pred_weight: 0.5
-  teacher_coverage_points: 0  # 0=使用完整 teacher cloud
+  teacher_coverage_points: 0  # 0 = use the full teacher cloud
 
   # ---------------------------------------------------------------------------
-  # 5.2 独立几何监督
-  # 不依赖 target_mode；weight>0 时加入总 loss，weight=0 时关闭。
+  # 5.2 Standalone geometric supervision
+  # Independent of target_mode; a term is added to the total loss when its
+  # weight > 0 and disabled when weight = 0.
   # ---------------------------------------------------------------------------
-  # 旧的单向 GT->prediction coverage 仅保留兼容；主实验关闭。
+  # Legacy one-way GT->prediction coverage; kept for compatibility, disabled.
   gt_coverage_weight: 0.0
 
-  # epoch 0-7：直接复现缓存 teacher 的 source->s 轨迹。
+  # Teacher fidelity phase (first teacher_fidelity_epochs epochs): directly
+  # reproduce the cached teacher source->s trajectory.
   teacher_anchor_align_weight: 1.0
   teacher_anchor_pred_to_teacher_weight: 2.0
   teacher_anchor_teacher_to_pred_weight: 0.25
@@ -272,13 +280,15 @@ loss:
   teacher_direction_gate_scale: 0.2
   teacher_fidelity_epochs: 8
 
-  # MATCHER-ONLY: supervise the recurrent micro trajectory in the main
-  # differentiable student transition. These are inactive for radius_attn.
+  # Supervise the recurrent micro trajectory in the main differentiable student
+  # transition. Inactive for radius_attn.
   path_micro_weight: 0.5
   path_micro_direction_weight: 0.1
   path_free_space_weight: 0.05
 
-  # epoch 8 以 50% 启用，epoch 9 起全权重；监督真实 4-step 最终输出。
+  # GT refinement ramps in after the teacher fidelity phase (here: 50% at
+  # epoch 8, full weight from epoch 9) and supervises the actual 4-step
+  # final output.
   gt_refine_ramp_epochs: 2
   gt_refine_schedule: linear
   gt_refine_max_scale: 1.0
@@ -309,72 +319,73 @@ loss:
   keypoint_coverage_weight: 0.0
   edge_length_weight: 0.0
   corner_angle_weight: 0.0
-  # DISABLED for the exact-recurrent CTM mainline. DSM is a separate identity
-  # denoising branch and is not part of the selected triplet objective.
+  # Disabled: DSM is a separate identity-denoising branch and is not part of
+  # the triplet objective.
   dsm_weight: 0.0
-  # Start from the controlled triplet objective. Re-entry remains available as
-  # a later ablation but is intentionally absent from the formal baseline.
+  # Re-entry is available as an optional extra term but is disabled here.
   rollout_reentry_weight: 0.0
 
-  # 最近邻查询线程数。
-  # nn_cloud、hybrid_cloud 和 GT coverage 中的 NN 查询会使用；DSM 不使用 NN。
+  # Number of threads for nearest-neighbor queries.
+  # Used by nn_cloud, hybrid_cloud and GT coverage; DSM does not use NN queries.
   nearest_neighbor_workers: 1
 
 
 # =============================================================================
-# 6. 训练
+# 6. Training
 # =============================================================================
 trainer:
   # ---------------------------------------------------------------------------
-  # 6.1 运行与 DataLoader：始终启用
+  # 6.1 Run and DataLoader settings (always used)
   # ---------------------------------------------------------------------------
   seed: 42
-  # 物理 GPU 编号列表，是唯一的 GPU 选择入口。
-  # 单卡示例: [0]；多卡示例: [0, 1]。不要再从命令行传 GPU。
+  # List of physical GPU ids; this is the only place GPUs are selected.
+  # Single GPU: [0]; multi-GPU: [0, 1]. Do not pass GPUs on the command line.
   gpus: [0,1,2,3]
-  # ACTIVE：每卡 1 帧，全局 batch=4。180k 点 exact recurrent 的单个
-  # batch=2 EMA-VJP 分支会超过 H100 80GB；不要直接调回 2。
+  # Per-GPU batch size. The 180k-point exact recurrent model with a per-GPU
+  # batch of 2 in the EMA-VJP branch can exceed 80 GB of GPU memory; reduce
+  # this value if you run out of memory.
   batch_size: 2
   num_workers: 2
   pin_memory: true
-  persistent_workers: true     # num_workers=0 时应设为 false
-  prefetch_factor: 2           # 仅 num_workers>0 时启用
+  persistent_workers: true     # set to false when num_workers=0
+  prefetch_factor: 2           # only used when num_workers>0
   shuffle: true
   max_epochs: 20
   max_steps:
-  precision: 32-true           # 当前 MinkowskiEngine 只支持此值
+  precision: 32-true           # MinkowskiEngine currently only supports this value
 
   # ---------------------------------------------------------------------------
-  # 6.2 Optimizer：始终启用
+  # 6.2 Optimizer (always used)
   # ---------------------------------------------------------------------------
   learning_rate: 0.0001
   weight_decay: 0.0
-  # 正常梯度约 0.5-2.5；裁剪异常尖峰，防止 student/EMA 被单批次污染。
+  # Typical gradient norms are about 0.5-2.5; clipping guards against outlier
+  # spikes so a single batch cannot corrupt the student/EMA.
   gradient_clip_norm: 10.0
 
   # ---------------------------------------------------------------------------
   # 6.3 LR scheduler
-  # lr_schedule 可选: half_cosine / linear / step / none
+  # lr_schedule: half_cosine / linear / step / none
   # ---------------------------------------------------------------------------
   lr_schedule: half_cosine
 
-  # 仅 lr_schedule=step 时启用。
+  # Only used when lr_schedule=step.
   lr_step_epochs: 2
   lr_gamma: 0.8
 
-  # 仅 lr_schedule=half_cosine 或 linear 时启用。
+  # Only used when lr_schedule=half_cosine or linear.
   lr_decay_start_fraction: 0.4
   lr_min_factor: 0.2
 
   # ---------------------------------------------------------------------------
-  # 6.4 Validation 与 checkpoint：始终启用
-  # checkpoint_mode 可选: min / max
+  # 6.4 Validation and checkpointing (always used)
+  # checkpoint_mode: min / max
   # ---------------------------------------------------------------------------
   validate_before_fit: true
-  # 每训练 20 个 batch 做一次完整 validation。
+  # Run a full validation every 20 training batches.
   validation_interval_batches: 20
   validation_every_n_epochs: 1
-  # ACTIVE：recurrent rollout 每卡 1 帧，优先保证长期训练稳定。
+  # One frame per GPU for the recurrent rollout, favoring stability.
   validation_batch_size: 1
   validation_num_workers: 0
   checkpoint_monitor: val_detail_rank
@@ -383,65 +394,72 @@ trainer:
   checkpoint_save_last: true
   initialize_checkpoint:
   resume_checkpoint:
-  # ACTIVE for recurrent legacy CTM: branch-specific sparse paths can leave
-  # parameters unused on one batch; DDP must discover that safely.
+  # Branch-specific sparse paths can leave parameters unused in a batch; DDP
+  # must detect this safely.
   find_unused_parameters: true
 
   # ---------------------------------------------------------------------------
-  # 6.5 MinkowskiEngine / CUDA 内存管理：始终启用
+  # 6.5 MinkowskiEngine / CUDA memory management (always used)
   #
-  # 默认策略来自 LiDF 的显存增长修复：
-  #   1. 每个 loss 的稀疏 forward/backward 之间清理 ME coordinate manager；
-  #   2. batch 结束再次清理，并释放模型中暂存的 attention/match 诊断 tensor；
-  #   3. 每个训练 step 最多调用一次 torch.cuda.empty_cache()。
+  # The default strategy limits GPU memory growth:
+  #   1. Clear the ME coordinate manager between the sparse forward/backward
+  #      passes of each loss;
+  #   2. Clear it again at the end of each batch and release cached
+  #      attention/match diagnostic tensors held by the model;
+  #   3. Call torch.cuda.empty_cache() at most once per training step.
   #
   # empty_cuda_cache_interval:
-  #   1 = 每 step 清一次（默认，最稳妥）
-  #   N = 每 N 个 step 清一次（吞吐更高，但 reserved 显存可能更高）
-  #   0 = 关闭 CUDA cache 清理（不推荐用于当前 CTM 主线）
+  #   1 = clear every step (default, safest)
+  #   N = clear every N steps (higher throughput, possibly higher reserved memory)
+  #   0 = disable CUDA cache clearing (not recommended)
   # ---------------------------------------------------------------------------
   clear_sparse_state_between_losses: true
   empty_cuda_cache_interval: 1
 
 
 # =============================================================================
-# 7. Validation rollout / 独立评测
+# 7. Validation rollout / standalone evaluation
 # =============================================================================
 eval:
   sample_steps: 4
-  # 训练期只跑决定 checkpoint 的 4-step；完整 1/2/4-step 用独立 eval 命令。
+  # During training only the 4-step rollout that selects checkpoints is run;
+  # use the standalone eval command for the full 1/2/4-step evaluation.
   compare_steps: [4]
 
-  # model_source 可选: student / target
+  # model_source: student / target
   #
-  # 此开关同时控制：
-  #   1. 训练期间 validation rollout 到最终点云时使用的模型；
-  #   2. val/teacher_chamfer、val/gt_chamfer、val_gt_chamfer；
-  #   3. 独立运行 `python run.py eval` 时使用的模型。
+  # This switch controls:
+  #   1. the model used for the validation rollout to the final point cloud
+  #      during training;
+  #   2. val/teacher_chamfer, val/gt_chamfer and val_gt_chamfer;
+  #   3. the model used by the standalone `python run.py eval`.
   #
-  # 主配置以 EMA target 的 val_detail_rank 排名 checkpoint；若改为 student
-  # 主评测源，应同时明确调整 checkpoint monitor，避免指标语义混淆。
+  # This config ranks checkpoints by the EMA target's val_detail_rank. If you
+  # switch the main evaluation source to student, also change the checkpoint
+  # monitor accordingly to keep the metric semantics consistent.
   #
-  # 注意：validation 的 triplet val/loss 始终衡量 student，用于观察实际
-  # 被优化模型的训练状态；它不受 model_source 控制。
+  # Note: the validation triplet loss val/loss always measures the student (the
+  # model actually being optimized) and is not affected by model_source.
   #
-  # 选择 target 时必须同时设置 model.target_model=true。
-  # 即：
-  #   student validation: model.target_model 可为 true/false，
+  # Selecting target requires model.target_model=true:
+  #   student validation: model.target_model may be true/false,
   #                       eval.model_source=student
-  #   target validation:  model.target_model=true，
+  #   target validation:  model.target_model=true,
   #                       eval.model_source=target
   model_source: target
 
-  # target 为主评测源时，可额外记录当前 student rollout；不改变 EMA detail 排名。
-  # Chamfer 主别名仍是 val/gt_chamfer；student 写入 val/student/gt_chamfer。
-  # 该开关只影响训练期 validation，不改变独立 `python run.py eval` 的单模型语义。
-  # val/teacher_gt_chamfer 始终记录 teacher 最终点云与 GT 的参考距离。
-  # 同时记录 student 4-step Chamfer，用于观察当前被优化模型的学习状态。
+  # When target is the main evaluation source, also log the current student
+  # rollout without changing the EMA detail ranking. The main Chamfer alias
+  # remains val/gt_chamfer; the student is written to val/student/gt_chamfer.
+  # This only affects validation during training, not the single-model
+  # semantics of the standalone `python run.py eval`.
+  # val/teacher_gt_chamfer always records the reference distance between the
+  # teacher's final cloud and the GT.
   compare_student_during_validation: true
 
-  max_batches:                 # null=评测完整 split
+  max_batches:                 # null = evaluate the full split
   save_ply: true
   jsd_bev: true
-  # Fan et al. ApproxMatch；64-point 口径经 LiDiff 论文 EMD=22.15 校准。
-  emd_points: 64               # 0=关闭 EMD
+  # Fan et al. ApproxMatch; the 64-point setting is calibrated against the
+  # EMD of 22.15 reported in the LiDiff paper.
+  emd_points: 64               # 0 = disable EMD

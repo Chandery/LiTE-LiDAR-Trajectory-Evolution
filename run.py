@@ -7,7 +7,7 @@ from lite.config import load_config
 
 
 def configure_dependency_paths() -> None:
-    config_path = "configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml"
+    config_path = "configs/lite_stage2.yaml"
     arguments = sys.argv[1:]
     overrides = []
     for index, argument in enumerate(arguments):

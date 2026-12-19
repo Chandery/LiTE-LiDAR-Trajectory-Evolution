@@ -19,7 +19,7 @@ def main() -> None:
 @click.option(
     "--config",
     "config_path",
-    default="configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml",
+    default="configs/lite_stage2.yaml",
     show_default=True,
     type=click.Path(exists=True),
 )
@@ -72,7 +72,7 @@ def train(
 @click.option(
     "--config",
     "config_path",
-    default="configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml",
+    default="configs/lite_stage2.yaml",
     show_default=True,
     type=click.Path(exists=True),
 )
@@ -114,7 +114,7 @@ def check() -> None:
 @click.option(
     "--config",
     "config_path",
-    default="configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml",
+    default="configs/lite_stage2.yaml",
     show_default=True,
     type=click.Path(exists=True),
 )
@@ -142,6 +142,14 @@ prepare.add_command(_geometry_sidecars, "geometry-sidecars")
 check.add_command(_check_data, "data")
 check.add_command(_check_quality, "trajectory-quality")
 
+from lite.tools.infer import main as _infer, export_checkpoint as _export_checkpoint
+from lite.tools.benchmark import main as _benchmark
+
+main.add_command(_infer, "infer")
+main.add_command(_export_checkpoint, "export-checkpoint")
+main.add_command(_benchmark, "benchmark")
+
 
 if __name__ == "__main__":
     main()
+

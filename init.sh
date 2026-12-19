@@ -21,7 +21,9 @@ syntax_check() {
 import ast
 from pathlib import Path
 
-for root in (Path("lite"), Path("tests"), Path("scripts")):
+for root in (Path("lite"), Path("scripts")):
+    if not root.exists():
+        continue
     for path in sorted(root.rglob("*.py")):
         ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 print("Python syntax check passed")
@@ -29,8 +31,8 @@ PY
 }
 
 config_check() {
-  "$PYTHON_BIN" run.py check config --config configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml
-  "$PYTHON_BIN" run.py check config --config configs/smoke.yaml
+  "$PYTHON_BIN" run.py check config --config configs/lite_stage1.yaml
+  "$PYTHON_BIN" run.py check config --config configs/lite_stage2.yaml
 }
 
 full_import_check() {
@@ -57,19 +59,6 @@ for name in modules:
 PY
 }
 
-data_check() {
-  "$PYTHON_BIN" run.py check data --config configs/smoke.yaml
-  "$PYTHON_BIN" - <<'PY'
-from lite.config import load_config
-from lite.data.trajectories import load_trajectory_manifest
-
-config = load_config("configs/smoke.yaml")
-records = load_trajectory_manifest(config.path(config.data.trajectory_dir, under_artifacts=True))
-assert records, "Smoke trajectory manifest is empty"
-print("Smoke trajectory manifest records:", len(records))
-PY
-}
-
 case "$MODE" in
   quick)
     syntax_check
@@ -80,13 +69,8 @@ case "$MODE" in
     config_check
     full_import_check
     ;;
-  data)
-    syntax_check
-    config_check
-    data_check
-    ;;
   *)
-    echo "Usage: ./init.sh [quick|full|data]" >&2
+    echo "Usage: ./init.sh [quick|full]" >&2
     exit 2
     ;;
 esac

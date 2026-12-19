@@ -25,7 +25,7 @@ def frame_id_from_path(path: str) -> str:
 @click.option(
     "--config",
     "config_path",
-    default="configs/ctm_radius_attn_random_hybrid_dsm_reentry.yaml",
+    default="configs/lite_stage2.yaml",
     show_default=True,
     type=click.Path(exists=True, dir_okay=False),
 )

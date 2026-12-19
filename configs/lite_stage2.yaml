@@ -1,0 +1,471 @@
+# =============================================================================
+# LiTE stage 2: structural-supervision fine-tuning
+# =============================================================================
+# Stage 2 of LiTE training; produces the released checkpoint. It fine-tunes the
+# final stage-1 checkpoint for 5 epochs with a constant learning rate of 3e-5
+# (lr_schedule: none). Compared with stage 1, the teacher-fidelity phase is
+# skipped and terminal structural losses are added: multiscale voxel occupancy
+# (dice), density collision, keypoint coverage and corner angle.
+#
+# Before running, edit the entries under `paths:` below. The stage-2 launcher
+# passes the stage-1 checkpoint via `--initialize`.
+#
+# Usage:
+#   python run.py train --config configs/lite_stage2.yaml --initialize <stage-1 last.ckpt>
+#
+# To start a new experiment, copy this file and change `experiment` below.
+experiment: lite_stage2
+
+
+# =============================================================================
+# 1. Paths
+# =============================================================================
+# Relative paths are resolved against the LiTE repository root.
+# When moving to a new machine, only this section needs to be edited.
+paths:
+  artifacts: artifacts
+  runs: runs
+  outputs: outputs
+  # Set this to the sibling LiDiff checkout on your machine.
+  lidiff_root: ../LiDiff
+  # Set this to the SemanticKITTI dataset root on your machine.
+  semantic_kitti_root: ../SemanticKITTI
+
+
+# =============================================================================
+# 2. Data
+# =============================================================================
+data:
+  # ---------------------------------------------------------------------------
+  # 2.1 Point cloud parameters (always used)
+  # ---------------------------------------------------------------------------
+  resolution: 0.05
+  num_points: 180000
+  max_range: 50.0
+  dataset_norm: false
+  std_axis_norm: false
+
+  # ---------------------------------------------------------------------------
+  # 2.2 Data splits and max frames per sequence (always used)
+  # ---------------------------------------------------------------------------
+  train_sequences: ["00", "01", "02", "03", "04", "05", "06", "07", "09", "10"]
+  validation_sequences: ["08"]
+  test_sequences: ["11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21"]
+  train_frames_per_sequence: 100
+  validation_frames_per_sequence: 20
+  test_frames_per_sequence: 1
+
+  # ---------------------------------------------------------------------------
+  # 2.3 Teacher trajectories and base cache (used by all CTM training)
+  # ---------------------------------------------------------------------------
+  trajectory_dir: teacher_trajectories/deterministic_T3_full
+  trajectory_quality_report: teacher_trajectories/deterministic_T3_full/trajectory_sanitize_r80.json
+  base_cache_dir: base_cache/semantic_kitti_180k_r50  # null disables the base cache
+  geometry_sidecar_dir: geometry_sidecars/semantic_kitti_180k_r50_v1
+  geometry_sidecar_required: true
+  use_state_mmap: true
+
+  # ---------------------------------------------------------------------------
+  # 2.4 Trajectory sanitization
+  # state_sanitize_mode: particle_resample / null
+  # radius and min_valid_particles only apply when particle_resample is selected.
+  # With required=true, a missing sanitized sidecar raises an error.
+  # ---------------------------------------------------------------------------
+  state_sanitize_mode: particle_resample
+  state_sanitize_radius: 80.0
+  state_sanitize_min_valid_particles: 120000
+  state_sanitize_required: true
+
+
+# =============================================================================
+# 3. Model
+# =============================================================================
+model:
+  # Network variant: exact_path_recurrent (used by LiTE) / radius_attn / concat_ts
+  variant: exact_path_recurrent
+
+  # ---------------------------------------------------------------------------
+  # 3.1 Shared network parameters (used by all variants)
+  # ---------------------------------------------------------------------------
+  out_dim: 96
+  # Keep the original CTM sigma parameterization.
+  transition_parameterization: sigma_ctm
+
+  # Exact recurrent matcher parameters.
+  exact_candidate_k: 8
+  exact_fine_k: 4
+  exact_hidden_dim: 128
+  exact_pair_dim: 128
+  exact_step_limit: 2.0
+  exact_fine_limit: 0.5
+  exact_ray_height: 64
+  exact_ray_width: 2048
+  exact_ray_fov_up: 3.0
+  exact_ray_fov_down: -25.0
+  exact_ray_surface_margin: 0.3
+  exact_ray_softness: 0.1
+  exact_enable_fine: true
+  exact_enable_router: true
+  exact_use_static_nn: false
+
+  # ---------------------------------------------------------------------------
+  # 3.2 Radius-attention parameters
+  # Only used when variant=radius_attn; ignored for all other variants.
+  # attention_layers: x3 / x4, or both ["x3", "x4"].
+  # ---------------------------------------------------------------------------
+  attention_layers: ["x4"]
+  attention_heads: 4
+  attention_dim: 128
+  attention_min_k: 8
+  attention_max_k: 64
+  attention_use_local_closest: true
+  drift_radius_path: teacher_trajectories/deterministic_T3_full/drift_radius_p95_margin05.json
+  drift_radius_margin: 0.5  # used when drift_radius_path is missing or has no matching entry
+
+  # ---------------------------------------------------------------------------
+  # 3.3 EMA target model
+  # target_model=false: no target model is created; target_ema_rate is unused.
+  # target_model=true:  a frozen target model is created and updated with
+  #                     target_ema_rate.
+  #
+  # The EMA is updated after every optimizer step (not every epoch):
+  #   target = rate * target + (1 - rate) * student
+  #
+  # A smaller rate makes the target follow the student faster; a larger rate
+  # makes it smoother but slower. With 4 GPUs, global batch 8 and about
+  # 125 steps/epoch, the half-life is roughly:
+  #   0.999: ~693 steps / 5.54 epochs (very slow)
+  #   0.997: ~231 steps / 1.85 epochs (smooth)
+  #   0.995: ~138 steps / 1.10 epochs (medium)
+  #   0.990:  ~69 steps / 0.55 epochs (this config)
+  #
+  # To speed up the EMA, decrease target_ema_rate instead of raising the
+  # learning rate.
+  # ---------------------------------------------------------------------------
+  target_model: true
+  target_ema_rate: 0.990
+
+
+# =============================================================================
+# 4. Triplet sampler
+# =============================================================================
+sampler:
+  # Available samplers for training and validation:
+  #   ctm_random / interval_curriculum / rollout_anchor / fixed /
+  #   validation_interval
+  train: rollout_anchor
+  validation: validation_interval
+
+  # ---------------------------------------------------------------------------
+  # 4.1 Shared timing parameters (used by all samplers and rollouts)
+  # teacher_steps must equal the number of teacher state intervals in the
+  # trajectory. train_timesteps is the number of LiDiff diffusion timesteps
+  # (also used by DSM).
+  # ---------------------------------------------------------------------------
+  teacher_steps: 50
+  train_timesteps: 1000
+  noise_schedule: lidiff_linear
+  beta_start: 0.000035
+  beta_end: 0.007
+  diffusion_timesteps: 1000
+
+  # ---------------------------------------------------------------------------
+  # 4.2 CTM random sampler parameters
+  # Only used when train or validation is ctm_random.
+  # random_dt_strategy:
+  #   weighted: weight dt by dt^power
+  #   uniform:  sample uniformly
+  #   fixed:    always use random_dt_max
+  # random_s_strategy:
+  #   uniform:  sample s uniformly in [t+dt, T]
+  #   smallest: always use the final teacher state
+  # ---------------------------------------------------------------------------
+  random_dt_max: 50
+  random_dt_strategy: weighted
+  random_dt_weight_power: 1.0  # only used when random_dt_strategy=weighted
+  random_s_strategy: uniform
+
+  # ---------------------------------------------------------------------------
+  # 4.3 Interval curriculum sampler parameters
+  # Only used when train or validation is interval_curriculum.
+  # curriculum_tau_mode:
+  #   epoch:  advance with the training epoch
+  #   sample: advance with the number of sampled triplets
+  # If total_epochs/total_samples are null, they are derived from the trainer
+  # settings and dataset size.
+  # ---------------------------------------------------------------------------
+  curriculum_tau_mode: epoch
+  curriculum_total_epochs:
+  curriculum_total_samples:
+  curriculum_alpha: 0.5
+  curriculum_delta: 0.02
+  curriculum_rho: 1.5
+  curriculum_full_tau: 0.5
+  curriculum_eta0: 2.0
+
+  # ---------------------------------------------------------------------------
+  # 4.4 Rollout anchor sampler parameters
+  # Only used when train or validation is rollout_anchor.
+  # The number of rollout steps used by the anchor comes from eval.compare_steps.
+  # ---------------------------------------------------------------------------
+  rollout_anchor_probability: 0.8
+  teacher_dt_max: 13
+  teacher_dt_weight_power: 1.0
+
+  # ---------------------------------------------------------------------------
+  # 4.5 Validation interval sampler parameters
+  # Only used when train or validation is validation_interval.
+  # validation_tdt_mode:
+  #   end:  t+dt = s
+  #   mid:  t+dt is the midpoint of the interval
+  #   next: t+dt = t+1
+  # ---------------------------------------------------------------------------
+  validation_gaps: [1, 5, 13, 25, 50]
+  validation_tdt_mode: mid
+
+  # ---------------------------------------------------------------------------
+  # 4.6 Fixed sampler parameters
+  # Only used when train or validation is fixed; format is [t, t+dt, s].
+  # Keep null for other samplers so the validation set is not overridden by a
+  # fixed triplet.
+  # Example: fixed_triplet: [0, 1, 50]
+  # ---------------------------------------------------------------------------
+  fixed_triplet:
+
+  # ---------------------------------------------------------------------------
+  # 4.7 Validation repetition (validation only, independent of sampler type)
+  # ---------------------------------------------------------------------------
+  validation_repeat_first_frame: false
+  validation_repeat_count: 10  # only used when repeat_first_frame=true
+
+
+# =============================================================================
+# 5. Loss / supervision
+# =============================================================================
+loss:
+  # CTM triplet consistency without the differentiable recurrent s->0 outer
+  # composition. Uses (t, t+dt, s) triplets, the EMA target, cached-teacher
+  # fidelity, micro-path supervision, and GT refinement.
+  training_objective: triplet_consistency
+  # Main supervision (target_mode):
+  #   aligned_delta: Smooth-L1 on index-aligned deltas
+  #   nn_cloud:      nearest-neighbor cloud loss, prediction -> target
+  #   hybrid_cloud:  aligned + prediction->teacher + teacher->prediction
+  target_mode: hybrid_cloud
+
+  # ---------------------------------------------------------------------------
+  # 5.1 Hybrid cloud parameters
+  # Only used when target_mode=hybrid_cloud.
+  # ---------------------------------------------------------------------------
+  align_weight: 1.0
+  pred_to_teacher_weight: 0.25
+  teacher_to_pred_weight: 0.5
+  teacher_coverage_points: 0  # 0 = use the full teacher cloud
+
+  # ---------------------------------------------------------------------------
+  # 5.2 Standalone geometric supervision
+  # Independent of target_mode; a term is added to the total loss when its
+  # weight > 0 and disabled when weight = 0.
+  # ---------------------------------------------------------------------------
+  # Legacy one-way GT->prediction coverage; kept for compatibility, disabled.
+  gt_coverage_weight: 0.0
+
+  # Teacher fidelity phase (first teacher_fidelity_epochs epochs): directly
+  # reproduce the cached teacher source->s trajectory.
+  teacher_anchor_align_weight: 1.0
+  teacher_anchor_pred_to_teacher_weight: 2.0
+  teacher_anchor_teacher_to_pred_weight: 0.25
+  teacher_direction_weight: 0.25
+  teacher_magnitude_weight: 0.25
+  teacher_min_displacement: 0.05
+  teacher_direction_mode: hard_mask
+  teacher_direction_gate_scale: 0.2
+  teacher_fidelity_epochs: 0
+
+  # Supervise the recurrent micro trajectory in the main differentiable student
+  # transition. Inactive for radius_attn.
+  path_micro_weight: 0.5
+  path_micro_direction_weight: 0.1
+  path_free_space_weight: 0.05
+
+  # GT refinement ramps in after the teacher fidelity phase (here: 50% at
+  # epoch 8, full weight from epoch 9) and supervises the actual 4-step
+  # final output.
+  gt_refine_ramp_epochs: 1
+  gt_refine_schedule: linear
+  gt_refine_max_scale: 1.0
+  # Stage 2 applies the full ground-truth refinement scale from the first step.
+  direct_gt_scale_override: 1.0
+  gt_refine_mode: legacy
+  gt_precision_weight: 1.0
+  gt_recall_weight: 0.05
+  gt_surface_thresholds: [0.1, 0.2, 0.5]
+  gt_surface_threshold_weights: [0.5, 0.3, 0.2]
+  gt_surface_temperature: 0.02
+  gt_detail_weight: 1.0
+  gt_detail_f1_weight: 1.0
+  gt_detail_anchor_weight: 1.0
+  gt_detail_tail_weight: 0.1
+  gt_teacher_keep_radius: 0.2
+  gt_teacher_correction_clip: 0.5
+  gt_tail_clip: 1.0
+  gt_rollout_segment_mode: terminal
+  gt_on_policy_anchor_weight: 1.0
+  voxel_sizes: [0.1, 0.2]
+  voxel_scale_weights: [0.7, 0.3]
+  voxel_dice_weight: 0.04288917464571472
+  occupied_count_weight: 0.0
+  density_collision_weight: 0.05939402869366157
+  sliced_ot_weight: 0.0
+  sliced_ot_voxel_size: 0.2
+  sliced_ot_representative_points: 1024
+  sliced_ot_projection_directions: 32
+  keypoint_coverage_weight: 0.007598249188293653
+  edge_length_weight: 0.0
+  corner_angle_weight: 0.0011757530335818848
+  # Disabled: DSM is a separate identity-denoising branch and is not part of
+  # the triplet objective.
+  dsm_weight: 0.0
+  # Re-entry is available as an optional extra term but is disabled here.
+  rollout_reentry_weight: 0.0
+
+  # Number of threads for nearest-neighbor queries.
+  # Used by nn_cloud, hybrid_cloud and GT coverage; DSM does not use NN queries.
+  nearest_neighbor_workers: 1
+
+
+# =============================================================================
+# 6. Training
+# =============================================================================
+trainer:
+  # ---------------------------------------------------------------------------
+  # 6.1 Run and DataLoader settings (always used)
+  # ---------------------------------------------------------------------------
+  seed: 42
+  # List of physical GPU ids; this is the only place GPUs are selected.
+  # Single GPU: [0]; multi-GPU: [0, 1]. Do not pass GPUs on the command line.
+  gpus: [0,1,2,3]
+  # Per-GPU batch size. The 180k-point exact recurrent model with a per-GPU
+  # batch of 2 in the EMA-VJP branch can exceed 80 GB of GPU memory; reduce
+  # this value if you run out of memory.
+  batch_size: 2
+  num_workers: 2
+  pin_memory: true
+  persistent_workers: true     # set to false when num_workers=0
+  prefetch_factor: 2           # only used when num_workers>0
+  shuffle: true
+  max_epochs: 5
+  max_steps:
+  precision: 32-true           # MinkowskiEngine currently only supports this value
+
+  # ---------------------------------------------------------------------------
+  # 6.2 Optimizer (always used)
+  # ---------------------------------------------------------------------------
+  learning_rate: 3.0e-05
+  weight_decay: 0.0
+  # Typical gradient norms are about 0.5-2.5; clipping guards against outlier
+  # spikes so a single batch cannot corrupt the student/EMA.
+  gradient_clip_norm: 10.0
+
+  # ---------------------------------------------------------------------------
+  # 6.3 LR scheduler
+  # lr_schedule: half_cosine / linear / step / none
+  # ---------------------------------------------------------------------------
+  lr_schedule: none
+
+  # Only used when lr_schedule=step.
+  lr_step_epochs: 2
+  lr_gamma: 0.8
+
+  # Only used when lr_schedule=half_cosine or linear.
+  lr_decay_start_fraction: 0.4
+  lr_min_factor: 0.2
+
+  # ---------------------------------------------------------------------------
+  # 6.4 Validation and checkpointing (always used)
+  # checkpoint_mode: min / max
+  # ---------------------------------------------------------------------------
+  validate_before_fit: true
+  # Run a full validation every 20 training batches.
+  validation_interval_batches: 125
+  validation_every_n_epochs: 1
+  # One frame per GPU for the recurrent rollout, favoring stability.
+  validation_batch_size: 1
+  validation_num_workers: 0
+  checkpoint_monitor: val_detail_rank
+  checkpoint_mode: max
+  checkpoint_top_k: 5
+  checkpoint_save_last: true
+  # Left empty on purpose: the stage-2 launcher passes the final stage-1
+  # checkpoint via `--initialize`.
+  initialize_checkpoint:
+  resume_checkpoint:
+  # Branch-specific sparse paths can leave parameters unused in a batch; DDP
+  # must detect this safely.
+  find_unused_parameters: true
+
+  # ---------------------------------------------------------------------------
+  # 6.5 MinkowskiEngine / CUDA memory management (always used)
+  #
+  # The default strategy limits GPU memory growth:
+  #   1. Clear the ME coordinate manager between the sparse forward/backward
+  #      passes of each loss;
+  #   2. Clear it again at the end of each batch and release cached
+  #      attention/match diagnostic tensors held by the model;
+  #   3. Call torch.cuda.empty_cache() at most once per training step.
+  #
+  # empty_cuda_cache_interval:
+  #   1 = clear every step (default, safest)
+  #   N = clear every N steps (higher throughput, possibly higher reserved memory)
+  #   0 = disable CUDA cache clearing (not recommended)
+  # ---------------------------------------------------------------------------
+  clear_sparse_state_between_losses: true
+  empty_cuda_cache_interval: 1
+
+
+# =============================================================================
+# 7. Validation rollout / standalone evaluation
+# =============================================================================
+eval:
+  sample_steps: 4
+  # During training only the 4-step rollout that selects checkpoints is run;
+  # use the standalone eval command for the full 1/2/4-step evaluation.
+  compare_steps: [4]
+
+  # model_source: student / target
+  #
+  # This switch controls:
+  #   1. the model used for the validation rollout to the final point cloud
+  #      during training;
+  #   2. val/teacher_chamfer, val/gt_chamfer and val_gt_chamfer;
+  #   3. the model used by the standalone `python run.py eval`.
+  #
+  # This config ranks checkpoints by the EMA target's val_detail_rank. If you
+  # switch the main evaluation source to student, also change the checkpoint
+  # monitor accordingly to keep the metric semantics consistent.
+  #
+  # Note: the validation triplet loss val/loss always measures the student (the
+  # model actually being optimized) and is not affected by model_source.
+  #
+  # Selecting target requires model.target_model=true:
+  #   student validation: model.target_model may be true/false,
+  #                       eval.model_source=student
+  #   target validation:  model.target_model=true,
+  #                       eval.model_source=target
+  model_source: target
+
+  # When target is the main evaluation source, also log the current student
+  # rollout without changing the EMA detail ranking. The main Chamfer alias
+  # remains val/gt_chamfer; the student is written to val/student/gt_chamfer.
+  # This only affects validation during training, not the single-model
+  # semantics of the standalone `python run.py eval`.
+  # val/teacher_gt_chamfer always records the reference distance between the
+  # teacher's final cloud and the GT.
+  compare_student_during_validation: true
+
+  max_batches:                 # null = evaluate the full split
+  save_ply: true
+  jsd_bev: true
+  # Fan et al. ApproxMatch; the 64-point setting is calibrated against the
+  # EMD of 22.15 reported in the LiDiff paper.
+  emd_points: 64  # 0 = disable EMD

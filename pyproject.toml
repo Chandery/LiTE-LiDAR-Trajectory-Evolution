@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lite"
 version = "0.1.0"
-description = "Maintainable CTM trajectory distillation for LiDAR scene completion"
+description = "LiTE: latent trajectory simulation for efficient LiDAR scene completion"
 readme = "README.md"
 requires-python = ">=3.8,<3.9"
 dependencies = [
