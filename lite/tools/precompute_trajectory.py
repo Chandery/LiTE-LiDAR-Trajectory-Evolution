@@ -502,7 +502,7 @@ def precompute_worker(
 @click.option(
     "--config",
     "config_path",
-    default="configs/lite_stage2.yaml",
+    default="configs/lite.yaml",
     show_default=True,
     type=click.Path(exists=True, dir_okay=False),
 )

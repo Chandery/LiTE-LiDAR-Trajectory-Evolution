@@ -176,7 +176,7 @@ def summarize(output_dir: Path) -> List[dict]:
 
 
 @click.command()
-@click.option("--config", "config_path", default="configs/lite_stage2.yaml", show_default=True,
+@click.option("--config", "config_path", default="configs/lite.yaml", show_default=True,
               type=click.Path(exists=True, dir_okay=False))
 @click.option("--set", "overrides", multiple=True)
 @click.option("--checkpoint", default="checkpoints/lite.ckpt", show_default=True,

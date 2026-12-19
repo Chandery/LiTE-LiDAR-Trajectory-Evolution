@@ -1,20 +1,18 @@
 # =============================================================================
-# LiTE stage 2: structural-supervision fine-tuning
+# LiTE training configuration
 # =============================================================================
-# Stage 2 of LiTE training; produces the released checkpoint. It fine-tunes the
-# final stage-1 checkpoint for 5 epochs with a constant learning rate of 3e-5
-# (lr_schedule: none). Compared with stage 1, the teacher-fidelity phase is
-# skipped and terminal structural losses are added: multiscale voxel occupancy
-# (dice), density collision, keypoint coverage and corner angle.
+# Distills the LiDiff 50-step teacher on SemanticKITTI with an exact recurrent
+# transition model and a triplet-consistency objective (20 epochs from random
+# initialization). The model section is also used for inference.
 #
-# Before running, edit the entries under `paths:` below. The stage-2 launcher
-# passes the stage-1 checkpoint via `--initialize`.
+# Before running, edit the entries under `paths:` below so that they point to
+# your local LiDiff checkout and SemanticKITTI dataset.
 #
 # Usage:
-#   python run.py train --config configs/lite_stage2.yaml --initialize <stage-1 last.ckpt>
+#   python run.py train --config configs/lite.yaml
 #
 # To start a new experiment, copy this file and change `experiment` below.
-experiment: lite_stage2
+experiment: lite
 
 
 # =============================================================================
@@ -62,7 +60,7 @@ data:
   trajectory_quality_report: teacher_trajectories/deterministic_T3_full/trajectory_sanitize_r80.json
   base_cache_dir: base_cache/semantic_kitti_180k_r50  # null disables the base cache
   geometry_sidecar_dir: geometry_sidecars/semantic_kitti_180k_r50_v1
-  geometry_sidecar_required: true
+  geometry_sidecar_required: false
   use_state_mmap: true
 
   # ---------------------------------------------------------------------------
@@ -280,7 +278,7 @@ loss:
   teacher_min_displacement: 0.05
   teacher_direction_mode: hard_mask
   teacher_direction_gate_scale: 0.2
-  teacher_fidelity_epochs: 0
+  teacher_fidelity_epochs: 8
 
   # Supervise the recurrent micro trajectory in the main differentiable student
   # transition. Inactive for radius_attn.
@@ -291,11 +289,9 @@ loss:
   # GT refinement ramps in after the teacher fidelity phase (here: 50% at
   # epoch 8, full weight from epoch 9) and supervises the actual 4-step
   # final output.
-  gt_refine_ramp_epochs: 1
+  gt_refine_ramp_epochs: 2
   gt_refine_schedule: linear
   gt_refine_max_scale: 1.0
-  # Stage 2 applies the full ground-truth refinement scale from the first step.
-  direct_gt_scale_override: 1.0
   gt_refine_mode: legacy
   gt_precision_weight: 1.0
   gt_recall_weight: 0.05
@@ -313,16 +309,16 @@ loss:
   gt_on_policy_anchor_weight: 1.0
   voxel_sizes: [0.1, 0.2]
   voxel_scale_weights: [0.7, 0.3]
-  voxel_dice_weight: 0.04288917464571472
+  voxel_dice_weight: 0.0
   occupied_count_weight: 0.0
-  density_collision_weight: 0.05939402869366157
+  density_collision_weight: 0.0
   sliced_ot_weight: 0.0
   sliced_ot_voxel_size: 0.2
   sliced_ot_representative_points: 1024
   sliced_ot_projection_directions: 32
-  keypoint_coverage_weight: 0.007598249188293653
+  keypoint_coverage_weight: 0.0
   edge_length_weight: 0.0
-  corner_angle_weight: 0.0011757530335818848
+  corner_angle_weight: 0.0
   # Disabled: DSM is a separate identity-denoising branch and is not part of
   # the triplet objective.
   dsm_weight: 0.0
@@ -354,14 +350,14 @@ trainer:
   persistent_workers: true     # set to false when num_workers=0
   prefetch_factor: 2           # only used when num_workers>0
   shuffle: true
-  max_epochs: 5
+  max_epochs: 20
   max_steps:
   precision: 32-true           # MinkowskiEngine currently only supports this value
 
   # ---------------------------------------------------------------------------
   # 6.2 Optimizer (always used)
   # ---------------------------------------------------------------------------
-  learning_rate: 3.0e-05
+  learning_rate: 0.0001
   weight_decay: 0.0
   # Typical gradient norms are about 0.5-2.5; clipping guards against outlier
   # spikes so a single batch cannot corrupt the student/EMA.
@@ -371,7 +367,7 @@ trainer:
   # 6.3 LR scheduler
   # lr_schedule: half_cosine / linear / step / none
   # ---------------------------------------------------------------------------
-  lr_schedule: none
+  lr_schedule: half_cosine
 
   # Only used when lr_schedule=step.
   lr_step_epochs: 2
@@ -387,7 +383,7 @@ trainer:
   # ---------------------------------------------------------------------------
   validate_before_fit: true
   # Run a full validation every 20 training batches.
-  validation_interval_batches: 125
+  validation_interval_batches: 20
   validation_every_n_epochs: 1
   # One frame per GPU for the recurrent rollout, favoring stability.
   validation_batch_size: 1
@@ -396,8 +392,6 @@ trainer:
   checkpoint_mode: max
   checkpoint_top_k: 5
   checkpoint_save_last: true
-  # Left empty on purpose: the stage-2 launcher passes the final stage-1
-  # checkpoint via `--initialize`.
   initialize_checkpoint:
   resume_checkpoint:
   # Branch-specific sparse paths can leave parameters unused in a batch; DDP
@@ -468,4 +462,4 @@ eval:
   jsd_bev: true
   # Fan et al. ApproxMatch; the 64-point setting is calibrated against the
   # EMD of 22.15 reported in the LiDiff paper.
-  emd_points: 64  # 0 = disable EMD
+  emd_points: 64               # 0 = disable EMD

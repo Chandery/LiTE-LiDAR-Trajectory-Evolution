@@ -31,8 +31,7 @@ PY
 }
 
 config_check() {
-  "$PYTHON_BIN" run.py check config --config configs/lite_stage1.yaml
-  "$PYTHON_BIN" run.py check config --config configs/lite_stage2.yaml
+  "$PYTHON_BIN" run.py check config --config configs/lite.yaml
 }
 
 full_import_check() {

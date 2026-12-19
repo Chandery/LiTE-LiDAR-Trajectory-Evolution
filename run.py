@@ -7,7 +7,7 @@ from lite.config import load_config
 
 
 def configure_dependency_paths() -> None:
-    config_path = "configs/lite_stage2.yaml"
+    config_path = "configs/lite.yaml"
     arguments = sys.argv[1:]
     overrides = []
     for index, argument in enumerate(arguments):

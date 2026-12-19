@@ -34,15 +34,13 @@ The same checkpoint is used on both datasets without retraining.
 ## Repository contents
 
 - `lite/`: LiTE model, training, data, and evaluation implementation.
-- `configs/lite_stage1.yaml`: stage-1 training (20 epochs from random
-  initialization).
-- `configs/lite_stage2.yaml`: stage-2 fine-tuning with the terminal
-  structural losses (5 epochs); also the configuration used for evaluation.
+- `configs/lite.yaml`: training configuration; also the default for
+  inference and evaluation.
 - `run.py`: command-line entry point (`infer`, `benchmark`, `train`, `eval`,
   `export-checkpoint`).
 - `lite/inference.py`: teacher-free inference used by `infer` and
   `benchmark`.
-- `scripts/train_stage1.sh`, `scripts/train_stage2.sh`: training launchers.
+- `scripts/train.sh`: training launcher.
 - `figures/intro_banner.png`: overview figure used in the paper.
 - `checkpoints/lite.ckpt`: the released checkpoint behind the paper's main
   results (EMA weights only, 33.7 M parameters), distributed separately.
@@ -106,8 +104,7 @@ workspace/
 ```
 
 Edit `paths.lidiff_root` and `paths.semantic_kitti_root` in
-`configs/lite_stage1.yaml` and `configs/lite_stage2.yaml` when using a
-different layout.
+`configs/lite.yaml` when using a different layout.
 Training additionally needs the trajectory, base-cache, and geometry-sidecar
 directories referenced by the same files, prepared from the LiDiff teacher
 pipeline. Inference does not.
@@ -119,31 +116,19 @@ cd LiTE
 ./init.sh quick
 ```
 
-The quick check validates the Python syntax and both training
-configurations. A
-CUDA-enabled environment is required for inference and training.
+The quick check validates the Python syntax and the training configuration.
+A CUDA-enabled environment is required for inference and training.
 
 ## Training
 
-Training has two stages. After preparing the LiDiff teacher artifacts and
-SemanticKITTI data, run stage 1 (20 epochs, learning rate 1e-4 with a
-half-cosine schedule):
+After preparing the LiDiff teacher artifacts and SemanticKITTI data, run:
 
 ```bash
-./scripts/train_stage1.sh
+./scripts/train.sh
 ```
 
-Then fine-tune the last stage-1 checkpoint for 5 epochs at a constant
-learning rate of 3e-5 with the terminal structural losses (multiscale voxel
-occupancy, density collision, keypoint coverage, and corner angle):
-
-```bash
-./scripts/train_stage2.sh runs/lite_stage1/<run>/checkpoints/last.ckpt
-```
-
-Stage 2 requires the geometry sidecars referenced by
-`data.geometry_sidecar_dir`. Each launcher writes checkpoints and logs under
-`runs/`. The released checkpoint is the final (fifth) stage-2 epoch.
+The launcher reads all training choices from `configs/lite.yaml` and writes
+checkpoints and logs under `runs/`.
 
 ## Inference
 
