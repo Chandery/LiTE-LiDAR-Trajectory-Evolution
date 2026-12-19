@@ -1,5 +1,8 @@
 # LiTE: LiDAR Trajectory Evolution
 
+**Many Steps, One Pass: Latent Trajectory Simulation for Efficient LiDAR Scene
+Completion** — accepted to **ICLR 2027**.
+
 Official code release for **LiTE**, a fast diffusion-based method for LiDAR
 scene completion. LiTE simulates multiple teacher-aligned micro steps at a
 deep feature interface, so trajectory evolution is preserved while the full
@@ -195,8 +198,9 @@ used for checkpoint selection and requires the training artifacts.
 
 ## Checkpoint download
 
-The released checkpoint (about 129 MB) will be available on Google Drive
-shortly. Download it and place it at `checkpoints/lite.ckpt`.
+Download the released checkpoint (about 129 MB) from
+[Google Drive](https://drive.google.com/file/d/1z7YV7Ki5eXtq2m3tVV-HCfs7FQ_ma7MU/view?usp=sharing)
+and place it at `checkpoints/lite.ckpt`.
 
 | File | MD5 |
 |---|---|
@@ -209,11 +213,11 @@ checkpoint can be converted the same way with
 ## Citation
 
 ```bibtex
-@misc{lite2027,
-  title  = {Many Steps, One Pass: Latent Trajectory Simulation for Efficient LiDAR Scene Completion},
-  author = {Chen, Duoyou and Xu, Qianqian and Bao, Shilong and Yang, Zhiyong and Huang, Qingming},
-  note   = {Preprint, arXiv link coming soon},
-  year   = {2026}
+@inproceedings{chen2027lite,
+  title     = {Many Steps, One Pass: Latent Trajectory Simulation for Efficient LiDAR Scene Completion},
+  author    = {Chen, Duoyou and Xu, Qianqian and Bao, Shilong and Yang, Zhiyong and Huang, Qingming},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2027}
 }
 ```
 
